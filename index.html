@@ -426,29 +426,8 @@
           <p class="text-[11px] text-slate-500 mt-3">Toca cualquier fecha para registrar una sesión, descanso o nota. Los registros se guardan únicamente en este perfil.</p>
         </section>
 
-        <!-- Esquema Visual de la Semana -->
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
-          <div class="rounded-xl bg-slate-900/80 border border-emerald-500/30 p-3">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 block">Lunes</span>
-            <span class="text-xs text-slate-200 font-medium">Tren Inferior Completo</span>
-          </div>
-          <div class="rounded-xl bg-slate-900/80 border border-teal-500/30 p-3">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-teal-400 block">Martes</span>
-            <span class="text-xs text-slate-200 font-medium">Tren Superior Completo</span>
-          </div>
-          <div class="rounded-xl bg-slate-900/50 border border-slate-800 p-3">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Miércoles</span>
-            <span class="text-xs text-slate-400 font-medium">Calistenia / Rec. Activa</span>
-          </div>
-          <div class="rounded-xl bg-slate-900/80 border border-emerald-500/30 p-3">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 block">Jueves</span>
-            <span class="text-xs text-slate-200 font-medium">Enfoque Cuádriceps</span>
-          </div>
-          <div class="col-span-2 sm:col-span-1 rounded-xl bg-slate-900/80 border border-amber-500/30 p-3">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400 block">Viernes</span>
-            <span class="text-xs text-slate-200 font-medium">Isquios y Glúteos</span>
-          </div>
-        </div>
+        <!-- Esquema Visual de la Semana (Dinámico según rutinas agregadas) -->
+        <div id="weekly-schedule-grid" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1"></div>
       </div>
     </div>
 
@@ -925,8 +904,16 @@
         <input type="hidden" id="rt-edit-id" />
         <div class="grid grid-cols-3 gap-2">
           <div class="col-span-2">
-            <label class="block text-xs font-semibold text-slate-300 mb-1">Etiqueta del día</label>
-            <input id="rt-day-label" type="text" required placeholder="Ej. Sábado • Glúteo Extra" class="w-full px-3 py-2 rounded-xl bg-[#0B0F19] border border-slate-700 text-xs text-white" />
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Día de la semana</label>
+            <select id="rt-day-of-week" onchange="syncRoutineDayLabel()" class="w-full px-2.5 py-2 rounded-xl bg-[#0B0F19] border border-slate-700 text-xs text-white">
+              <option value="Lunes">Lunes</option>
+              <option value="Martes">Martes</option>
+              <option value="Miércoles">Miércoles</option>
+              <option value="Jueves">Jueves</option>
+              <option value="Viernes">Viernes</option>
+              <option value="Sábado">Sábado</option>
+              <option value="Domingo">Domingo</option>
+            </select>
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-300 mb-1">Color</label>
@@ -936,6 +923,10 @@
               <option value="amber">Ámbar</option>
             </select>
           </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Etiqueta visible (ej. Lunes • Tren Inferior)</label>
+          <input id="rt-day-label" type="text" required placeholder="Ej. Sábado • Glúteo Extra" class="w-full px-3 py-2 rounded-xl bg-[#0B0F19] border border-slate-700 text-xs text-white" />
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-300 mb-1">Título de la sesión</label>
@@ -2763,6 +2754,80 @@
       showToast('Rutina sugerida agregada a tu cuenta');
     }
 
+    function extractDayOfWeek(dayLabel) {
+      const s = String(dayLabel || '');
+      const days = ['Lunes', 'Martes', 'Miércoles', 'Miercoles', 'Jueves', 'Viernes', 'Sábado', 'Sabado', 'Domingo'];
+      for (const d of days) {
+        if (s.toLowerCase().includes(d.toLowerCase())) {
+          if (d === 'Miercoles') return 'Miércoles';
+          if (d === 'Sabado') return 'Sábado';
+          return d;
+        }
+      }
+      return 'Lunes';
+    }
+
+    function syncRoutineDayLabel() {
+      const daySel = document.getElementById('rt-day-of-week');
+      const labelInp = document.getElementById('rt-day-label');
+      if (!daySel || !labelInp) return;
+      const newDay = daySel.value;
+      const current = labelInp.value.trim();
+      if (current.includes('•')) {
+        const suffix = current.split('•').slice(1).join('•').trim();
+        labelInp.value = suffix ? `${newDay} • ${suffix}` : newDay;
+      } else {
+        labelInp.value = current ? `${newDay} • ${current}` : newDay;
+      }
+    }
+
+    function renderWeeklyScheduleGrid() {
+      const container = document.getElementById('weekly-schedule-grid');
+      if (!container) return;
+      const rts = Object.values(routinesState || {});
+      if (rts.length === 0) {
+        container.className = 'pt-1';
+        container.innerHTML = `
+          <div class="rounded-xl bg-slate-900/70 border border-dashed border-slate-700 p-4 text-center text-xs text-slate-400">
+            Tu calendario semanal aparecerá aquí cuando agregues la <strong>Rutina Sugerida</strong> o crees tu propia rutina.
+          </div>
+        `;
+        return;
+      }
+
+      const dayOrder = { 'Lunes': 1, 'Martes': 2, 'Miércoles': 3, 'Jueves': 4, 'Viernes': 5, 'Sábado': 6, 'Domingo': 7 };
+      const sorted = [...rts].sort((a, b) => {
+        const da = dayOrder[a.dayOfWeek || extractDayOfWeek(a.dayLabel)] || 99;
+        const db = dayOrder[b.dayOfWeek || extractDayOfWeek(b.dayLabel)] || 99;
+        return da - db;
+      });
+
+      const borderMap = {
+        emerald: 'border-emerald-500/30',
+        teal: 'border-teal-500/30',
+        amber: 'border-amber-500/30'
+      };
+      const textMap = {
+        emerald: 'text-emerald-400',
+        teal: 'text-teal-400',
+        amber: 'text-amber-400'
+      };
+
+      container.className = 'grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2.5 pt-1';
+      container.innerHTML = sorted.map(rt => {
+        const dayName = rt.dayOfWeek || extractDayOfWeek(rt.dayLabel);
+        const focus = rt.dayLabel.includes('•') ? rt.dayLabel.split('•').slice(1).join('•').trim() : rt.title;
+        const bCls = borderMap[rt.badgeColor] || 'border-emerald-500/30';
+        const tCls = textMap[rt.badgeColor] || 'text-emerald-400';
+        return `
+          <button onclick="openEditRoutineModal('${rt.id}')" title="Clic para cambiar de día" class="text-left rounded-xl bg-slate-900/80 hover:bg-slate-800/90 border ${bCls} p-3 transition">
+            <span class="text-[11px] font-bold uppercase tracking-wider ${tCls} block">${dayName}</span>
+            <span class="text-xs text-slate-200 font-medium line-clamp-1">${focus}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
     function renderHomeRoutinesGrid() {
       const grid = document.getElementById('home-routines-grid');
       if (!grid) return;
@@ -2805,6 +2870,7 @@
         </div>
       ` : '';
 
+      renderWeeklyScheduleGrid();
       grid.innerHTML = suggestionCardHTML + routineValues.map(rt => {
         const c = colorMap[rt.badgeColor] || colorMap.emerald;
         const totalEx = (rt.blocks || []).reduce((acc, b) => acc + (b.exercises ? b.exercises.length : 0), 0);
@@ -2833,6 +2899,10 @@
             <div class="flex items-center justify-between pt-3 border-t border-slate-800/80 gap-2">
               <span class="text-xs font-medium text-slate-300 truncate">${exNames}</span>
               <div class="flex items-center gap-2 shrink-0">
+                <button onclick="openEditRoutineModal('${rt.id}')" title="Cambiar día o editar rutina" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-teal-300 border border-slate-700 text-[11px] font-semibold transition">
+                  <i data-lucide="calendar-days" class="w-3.5 h-3.5"></i>
+                  <span>Día</span>
+                </button>
                 ${rt.isCustom ? `
                   <button onclick="deleteCustomRoutine('${rt.id}')" title="Eliminar rutina personalizada" class="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition">
                     <i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -3510,6 +3580,7 @@
     function openCreateRoutineModal() {
       document.getElementById('rt-modal-title').textContent = 'Crear Nueva Rutina';
       document.getElementById('rt-edit-id').value = '';
+      document.getElementById('rt-day-of-week').value = 'Lunes';
       document.getElementById('rt-day-label').value = '';
       document.getElementById('rt-badge-color').value = 'teal';
       document.getElementById('rt-title').value = '';
@@ -3524,6 +3595,7 @@
       if (!rt) return;
       document.getElementById('rt-modal-title').textContent = 'Editar Información de la Rutina';
       document.getElementById('rt-edit-id').value = routineId;
+      document.getElementById('rt-day-of-week').value = rt.dayOfWeek || extractDayOfWeek(rt.dayLabel);
       document.getElementById('rt-day-label').value = rt.dayLabel || '';
       document.getElementById('rt-badge-color').value = rt.badgeColor || 'emerald';
       document.getElementById('rt-title').value = rt.title || '';
@@ -3540,6 +3612,7 @@
     function saveRoutineForm(event) {
       event.preventDefault();
       const editId = document.getElementById('rt-edit-id').value;
+      const dayOfWeek = document.getElementById('rt-day-of-week').value;
       const dayLabel = document.getElementById('rt-day-label').value.trim();
       const badgeColor = document.getElementById('rt-badge-color').value;
       const title = document.getElementById('rt-title').value.trim();
@@ -3547,6 +3620,7 @@
       const effortRule = document.getElementById('rt-effort').value.trim();
 
       if (editId && routinesState[editId]) {
+        routinesState[editId].dayOfWeek = dayOfWeek;
         routinesState[editId].dayLabel = dayLabel;
         routinesState[editId].badgeColor = badgeColor;
         routinesState[editId].title = title;
@@ -3554,7 +3628,11 @@
         routinesState[editId].effortRule = effortRule;
         saveRoutines();
         closeRoutineModal();
-        openRoutine(editId);
+        renderWeeklyScheduleGrid();
+        renderHomeRoutinesGrid();
+        if (!document.getElementById('routine-view').classList.contains('hidden')) {
+          openRoutine(editId);
+        }
         showToast('Información de rutina guardada');
         return;
       }
@@ -3563,6 +3641,7 @@
       routinesState[newId] = {
         id: newId,
         isCustom: true,
+        dayOfWeek,
         dayLabel,
         badgeColor,
         nextDay: 'lunes',
@@ -3907,7 +3986,7 @@
       const cards=[['Esta semana',`${Math.min(thisWeek,5)}/5`],['Racha semanal',`${streak} ${streak===1?'semana':'semanas'}`],['Tonelaje del mes',`${Math.round(tonnage).toLocaleString('es-ES')} kg`],['Sesiones registradas',String(dates.length)]];
       el.innerHTML=cards.map(([a,b])=>`<div class="rounded-xl bg-[#0B0F19] border border-slate-800 p-3"><span class="block text-[10px] uppercase tracking-wider text-slate-500">${a}</span><strong class="text-sm sm:text-base text-white">${b}</strong></div>`).join('');
     }
-    function openCalendarDay(date){ selectedCalendarDate=date; ensureCalendarLogs(); const rec=logsState.calendar[date]||{}; document.getElementById('calendar-day-title').textContent=new Date(date+'T12:00:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); const sel=document.getElementById('calendar-day-routine'); sel.innerHTML=`<option value="miercoles" ${rec.routineId==='miercoles'?'selected':''}>Calistenia / Recuperación activa</option>`+Object.values(routinesState).map(r=>`<option value="${r.id}" ${rec.routineId===r.id?'selected':''}>${r.title}</option>`).join(''); document.getElementById('calendar-day-type').value=rec.type||'session'; document.getElementById('calendar-day-note').value=rec.note||''; const check=logsState.checkins[date]; const keys=rec.completedKeys||[];const dayWeights=[];Object.entries(logsState.weights||{}).forEach(([key,arr])=>(arr||[]).filter(w=>w.dateISO===date).forEach(w=>dayWeights.push(`${w.exerciseName||key}: ${w.weight} kg · ${w.reps}`)));document.getElementById('calendar-day-detail').innerHTML=rec.type==='session'?`<span class="text-emerald-300">Sesión: ${rec.routineId==='miercoles'?'Calistenia / Recuperación activa':(routinesState[rec.routineId]?.title||rec.routineId||'Entrenamiento')}</span><br>${keys.length} ejercicios marcados como completados${dayWeights.length?`<div class="mt-2 space-y-1"><strong class="text-white">Pesos y repeticiones:</strong>${dayWeights.map(w=>`<div>${w}</div>`).join('')}</div>`:'<br><span class="text-slate-500">No hay pesos registrados en esta fecha.</span>'}${check?`<br><span class="text-teal-300">Energía: ${check.energy} · Dificultad: ${check.difficulty} · Molestias: ${check.soreness}</span>`:''}${rec.note?`<br>Nota: ${rec.note}`:''}`:rec.type==='rest'?'Día de descanso registrado.':(rec.note||'Sin sesión registrada.'); document.getElementById('calendar-day-modal').classList.remove('hidden'); }
+    function openCalendarDay(date){ selectedCalendarDate=date; ensureCalendarLogs(); const rec=logsState.calendar[date]||{}; document.getElementById('calendar-day-title').textContent=new Date(date+'T12:00:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); const sel=document.getElementById('calendar-day-routine'); const userRts=Object.values(routinesState||{}); sel.innerHTML=(userRts.length>0?userRts.map(r=>`<option value="${r.id}" ${rec.routineId===r.id?'selected':''}>${r.dayLabel} — ${r.title}</option>`).join('')+`<option value="miercoles" ${rec.routineId==='miercoles'?'selected':''}>Calistenia / Recuperación activa</option>`:`<option value="">Primero agrega o crea una rutina</option>`); document.getElementById('calendar-day-type').value=rec.type||'session'; document.getElementById('calendar-day-note').value=rec.note||''; const check=logsState.checkins[date]; const keys=rec.completedKeys||[];const dayWeights=[];Object.entries(logsState.weights||{}).forEach(([key,arr])=>(arr||[]).filter(w=>w.dateISO===date).forEach(w=>dayWeights.push(`${w.exerciseName||key}: ${w.weight} kg · ${w.reps}`)));document.getElementById('calendar-day-detail').innerHTML=rec.type==='session'?`<span class="text-emerald-300">Sesión: ${rec.routineId==='miercoles'?'Calistenia / Recuperación activa':(routinesState[rec.routineId]?.title||rec.routineId||'Entrenamiento')}</span><br>${keys.length} ejercicios marcados como completados${dayWeights.length?`<div class="mt-2 space-y-1"><strong class="text-white">Pesos y repeticiones:</strong>${dayWeights.map(w=>`<div>${w}</div>`).join('')}</div>`:'<br><span class="text-slate-500">No hay pesos registrados en esta fecha.</span>'}${check?`<br><span class="text-teal-300">Energía: ${check.energy} · Dificultad: ${check.difficulty} · Molestias: ${check.soreness}</span>`:''}${rec.note?`<br>Nota: ${rec.note}`:''}`:rec.type==='rest'?'Día de descanso registrado.':(rec.note||'Sin sesión registrada.'); document.getElementById('calendar-day-modal').classList.remove('hidden'); }
     function closeCalendarDayModal(){document.getElementById('calendar-day-modal').classList.add('hidden');}
     function saveCalendarDay(){ensureCalendarLogs();const type=document.getElementById('calendar-day-type').value,routineId=document.getElementById('calendar-day-routine').value,note=document.getElementById('calendar-day-note').value.trim();logsState.calendar[selectedCalendarDate]={type,routineId:type==='session'?routineId:null,note,updatedAt:new Date().toISOString()};saveLogs();closeCalendarDayModal();refreshActiveCalendar();showToast('Registro del calendario guardado');}
     function finishWorkout(routineId){markCalendarSession(todayISO(),routineId);ensureCalendarLogs();saveLogs();document.getElementById('postworkout-modal').classList.remove('hidden');}
